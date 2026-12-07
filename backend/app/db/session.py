@@ -1,21 +1,27 @@
 """Async SQLAlchemy engine, session management, and database health check."""
 
+import os
 from pathlib import Path
 from typing import AsyncGenerator, Dict
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
 from app.db.models import Base
 
 settings = get_settings()
+database_url = make_url(settings.DATABASE_URL)
 
-# Ensure local SQLite directory exists when using sqlite+aiosqlite
-if settings.DATABASE_URL.startswith("sqlite"):
-    Path("./data").mkdir(parents=True, exist_ok=True)
+if database_url.get_backend_name() == "sqlite" and database_url.database:
+    database_path = Path(database_url.database)
+    if os.getenv("VERCEL") and not database_path.is_absolute():
+        database_url = database_url.set(database=f"/tmp/{database_path.name}")
+    else:
+        database_path.parent.mkdir(parents=True, exist_ok=True)
 
 engine = create_async_engine(
-    settings.DATABASE_URL,
+    database_url,
     echo=False,
     future=True,
 )
